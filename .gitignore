@@ -1,0 +1,13 @@
+.claude/
+.agents/
+.agent/
+.gemini/
+plan.md
+CLAUDE.md
+AGENTS.md
+GEMINI.md
+.env*
+.vercel/
+node_modules/
+.DS_Store
+Thumbs.db
