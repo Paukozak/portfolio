@@ -1,5 +1,5 @@
-/* Arma el cine: fachada, pasillos, puertas y salas.
-   Todo se ubica sobre un riel recto: "s" es la distancia desde la vereda. */
+/* Arma el cine: pasillos, puertas y salas. El telón de la entrada está en telon.js.
+   Todo se ubica sobre un riel recto: "s" es la distancia desde el telón. */
 (function (Cine) {
   const { crear } = Cine;
 
@@ -11,11 +11,13 @@
   const PUERTA_TOPE = -140;
   const PASO = 620;         // distancia entre un afiche y el siguiente
   const VISION = 620;       // desde dónde se mira cada afiche
-  const FACHADA = 1150;
+  const COMIENZO = 480;     // donde empieza la sala de proyectos
   const ENTRADA_SALA = 1050; // de la puerta al primer cuadro
   const SALIDA_SALA = 750;   // del último cuadro a la puerta siguiente
 
-  Cine.medidas = { MITAD, VISION, FACHADA };
+  const COSTADO = 400;       // del centro del pasillo a cada cuadro
+
+  Cine.medidas = { MITAD, VISION, COSTADO };
 
   Cine.construir = function (mundo) {
     const t = DATOS.textos;
@@ -47,7 +49,7 @@
       const s = desde + largo / 2;
       const hasta = desde + largo;
       const comun = { s, desde, hasta, ancho: largo, alto: ALTO, y: (PISO + TECHO) / 2 };
-      const luz = (cual) => lado === cual ? " con-luz" : lado ? " con-lampara" : "";
+      const luz = (cual) => lado === cual ? " con-luz" : "";
       plano(`pared pared-${tema}${luz(-1)}`, { ...comun, x: -MITAD, ry: 90 });
       plano(`pared pared-${tema}${luz(1)}`, { ...comun, x: MITAD, ry: -90 });
       plano(`piso piso-${tema}`, { s, desde, hasta, y: PISO, rx: 90, ancho: MITAD * 2, alto: largo });
@@ -61,11 +63,11 @@
 
     function hojasDePuerta(s, destino, tema) {
       const hoja = (lado) => crear("span", { clase: `hoja hoja-${lado}`, "aria-hidden": "true" },
-        crear("span", { clase: "ojo-de-buey" }), crear("span", { clase: "manija" }));
+        crear("span", { clase: "manija" }));
       const izquierda = hoja("izq");
       const derecha = hoja("der");
       const cartel = crear("span", { clase: "cartel-puerta", texto: nombres[destino] });
-      const link = crear("a", { clase: `puerta puerta-${tema}`, href: hash(destino), "data-ir": destino }, cartel, izquierda, derecha);
+      const link = crear("a", { clase: `puerta puerta-${tema} sala-${destino}`, href: hash(destino), "data-ir": destino }, cartel, izquierda, derecha);
       poner(link, { s, y: 0, capas: [cartel, izquierda, derecha], enfocable: true });
       puertas.push({ s, izquierda, derecha, abierta: null });
       link.dataset.parada = Math.max(0, s - 760);
@@ -84,8 +86,9 @@
       zona++;
     }
 
-    function agregarParada(s, etiqueta, seccion, lado) {
-      paradas.push({ s, etiqueta, seccion });
+    // titulo: lo que se tiene enfrente. accion y abrir: qué hace el botón del medio.
+    function agregarParada(s, titulo, seccion, lado, mas) {
+      paradas.push({ s, titulo, seccion, detalle: nombres[seccion], ...mas });
       giros.push({ s, lado: lado || 0 });
     }
 
@@ -109,64 +112,44 @@
         boton.setAttribute("aria-haspopup", "dialog");
         boton.addEventListener("click", () => abrir(item, i));
         boton.dataset.parada = s - VISION;
-        poner(boton, { x: lado * (MITAD - 95), y: 10, s, ry: lado * -62, desde: s - 90, hasta: s + 90, enfocable: true });
-        agregarParada(s - VISION, `${nombres[id]} · ${i + 1} de ${lista.length} · ${item.titulo || item.puesto}`, id, lado);
+        poner(boton, { x: lado * COSTADO, y: -14, s, ry: lado * -50, desde: s - 90, hasta: s + 90, enfocable: true });
+        agregarParada(s - VISION, item.titulo || item.puesto, id, lado, {
+          el: boton, abrir: () => boton.click(), accion: id === "proyectos" ? t.verFicha : t.leerMas,
+          detalle: `${nombres[id]}, ${i + 1} de ${lista.length}`,
+        });
       });
       const ultimo = primero + (lista.length - 1) * PASO;
       pasillo(ultimo + PASO / 2, SALIDA_SALA - PASO / 2, tema);
       return ultimo + SALIDA_SALA;
     }
 
-    /* ---------- Vereda y fachada ---------- */
+    /* ---------- Entrada: lo que hay detrás del telón ---------- */
     secciones.push({ id: "entrada", desde: -Infinity, parada: 0 });
-    agregarParada(0, nombres.entrada, "entrada");
-    giros.push({ s: FACHADA + 80, lado: 0 });
-
-    plano("vereda", { s: FACHADA / 2 - 250, desde: -800, hasta: FACHADA, y: PISO, rx: 90, ancho: 3600, alto: FACHADA + 500 });
-    const altoFachada = PISO + 1100;
-    for (const lado of [-1, 1]) {
-      plano("fachada", { s: FACHADA, x: lado * (PUERTA_MITAD + 800), y: PISO - altoFachada / 2, ancho: 1600, alto: altoFachada });
-      const proyecto = (DATOS.proyectos || [])[lado < 0 ? 0 : 1];
-      if (proyecto) {
-        const vitrina = crear("div", { clase: "vitrina", "aria-hidden": "true" }, Cine.crearAfiche(proyecto, lado < 0 ? 0 : 1));
-        poner(vitrina, { s: FACHADA - 12, x: lado * 440, y: 70 });
-      }
-      plano("soga", { s: 760, desde: 600, hasta: 920, x: lado * 260, y: PISO - 75, ry: 90, ancho: 320, alto: 150 });
-    }
-    plano("fachada fachada-alta", { s: FACHADA, y: (PUERTA_TOPE - 1100) / 2, ancho: PUERTA_MITAD * 2, alto: PUERTA_TOPE + 1100 });
-    plano("marquesina-techo", { s: FACHADA - 60, y: -212, rx: 90, alto: 120 });
-    const marquesina = crear("div", { clase: "marquesina" },
-      crear("span", { clase: "bombitas bombitas-a", "aria-hidden": "true" }),
-      crear("span", { clase: "bombitas bombitas-b", "aria-hidden": "true" }),
-      crear("div", { clase: "marquesina-cara" },
-        crear("p", { clase: "marquesina-arriba", texto: t.carteleraArriba }),
-        crear("h1", { texto: DATOS.persona.nombre }),
-        crear("p", { clase: "marquesina-rol", texto: DATOS.persona.rol })
-      ));
-    poner(marquesina, { s: FACHADA - 120, y: -350 });
-    hojasDePuerta(FACHADA, "proyectos", "fachada");
-    zona++;
+    agregarParada(0, t.bienvenidaTitulo, "entrada", 0, {
+      accion: t.entrar, abrir: () => Cine.pasarCuadro(1), detalle: t.bienvenidaDetalle,
+    });
+    giros.push({ s: 260, lado: 0 });
+    pasillo(-420, 420 + COMIENZO, "terciopelo");
 
     /* ---------- Proyectos ---------- */
-    let puerta = salaConCuadros("proyectos", FACHADA, "terciopelo", DATOS.proyectos || [],
-      (proyecto, i) => crear("button", { clase: "cuadro-afiche", "aria-label": `${proyecto.titulo}, ${proyecto.anio}` },
+    let puerta = salaConCuadros("proyectos", COMIENZO, "terciopelo", DATOS.proyectos || [],
+      (proyecto, i) => crear("button", { clase: "cuadro-afiche marco", "aria-label": `${proyecto.titulo}, ${proyecto.anio}` },
         Cine.crearAfiche(proyecto, i)),
       Cine.abrirProyecto);
     paredConPuerta(puerta, "experiencia", "terciopelo");
 
     /* ---------- Experiencia: carteleras de letras ---------- */
-    puerta = salaConCuadros("experiencia", puerta, "madera", DATOS.experiencia || [],
+    puerta = salaConCuadros("experiencia", puerta, "letras", DATOS.experiencia || [],
       (item) => crear("button", { clase: "cartelera" },
         crear("span", { clase: "cartelera-periodo", texto: item.periodo }),
-        crear("span", { clase: "cartelera-puesto", texto: item.puesto }),
+        crear("span", { clase: "cartelera-puesto" + (Cine.palabraLarga(item.puesto, 12) ? " achicado" : ""), texto: item.puesto }),
         crear("span", { clase: "cartelera-lugar", texto: item.lugar })),
       Cine.abrirExperiencia);
-    paredConPuerta(puerta, "sobreMi", "madera");
+    paredConPuerta(puerta, "sobreMi", "letras");
 
     /* ---------- Sobre mí: la sala con la pantalla ---------- */
     const paradaPantalla = puerta + 950;
     secciones.push({ id: "sobreMi", desde: puerta, parada: paradaPantalla });
-    agregarParada(paradaPantalla, nombres.sobreMi, "sobreMi");
     const finSala = paradaPantalla + 1550;
     pasillo(puerta, finSala - puerta, "auditorio");
     for (let s = puerta + 520; s < paradaPantalla + 560; s += 210) {
@@ -176,7 +159,11 @@
     }
     const pantalla = crear("button", { clase: "cuadro pantalla", type: "button", "aria-haspopup": "dialog" },
       crear("span", { clase: "pantalla-titulo", texto: DATOS.sobreMi.titulo }),
-      ...(DATOS.sobreMi.parrafos || []).map((texto) => crear("span", { clase: "pantalla-parrafo", texto })));
+      ...(DATOS.sobreMi.parrafos || []).map((texto) => crear("span", { clase: "pantalla-parrafo", texto })),
+      crear("span", { clase: "cuenta", "aria-hidden": "true" }));
+    agregarParada(paradaPantalla, DATOS.sobreMi.titulo, "sobreMi", 0, {
+      el: pantalla, accion: t.leerMas, abrir: () => pantalla.click(),
+    });
     pantalla.addEventListener("click", Cine.abrirSobreMi);
     pantalla.dataset.parada = paradaPantalla;
     const piezaPantalla = poner(pantalla, { s: paradaPantalla + 800, y: -50, enfocable: true });
@@ -187,10 +174,12 @@
     /* ---------- Extras: el candy bar ---------- */
     const final = salaConCuadros("extras", puerta, "golosinas", DATOS.extras || [],
       (item) => crear("button", { clase: "pochoclo" },
+        crear("span", { clase: "pochoclo-salta", "aria-hidden": "true" },
+          ...[0, 1, 2].map((n) => crear("i", { style: `--n:${n}` }))),
         crear("span", { clase: "pochoclo-granos", "aria-hidden": "true" }),
         crear("span", { clase: "pochoclo-caja" },
           crear("span", { clase: "pochoclo-etiqueta" },
-            crear("span", { clase: "pochoclo-titulo", texto: item.titulo }),
+            crear("span", { clase: "pochoclo-titulo" + (Cine.palabraLarga(item.titulo, 10) ? " achicado" : ""), texto: item.titulo }),
             crear("span", { clase: "pochoclo-detalle", texto: item.detalle })))),
       Cine.abrirExtra) + 100;
 
@@ -201,12 +190,15 @@
     const fin = crear("div", { clase: "cartel-fin" },
       crear("p", { clase: "cartel-fin-titulo", texto: t.fin }),
       crear("p", { texto: t.finTexto }),
+      Cine.listaContactos(),
       Cine.crearBotonCV(), botonVista,
       crear("a", { clase: "boton boton-suave", href: "#entrada", "data-ir": "entrada", texto: t.volverEntrada }));
     const paradaFin = final - 830;
-    poner(fin, { s: final - 20, y: -40, enfocable: true });
+    poner(fin, { s: final - 20, y: -30, enfocable: true });
     for (const el of fin.querySelectorAll("a, button")) el.dataset.parada = paradaFin;
-    agregarParada(paradaFin, t.fin, "extras");
+    agregarParada(paradaFin, t.fin, "extras", 0, {
+      detalle: t.finDetalle, accion: t.volver, abrir: () => Cine.irASeccion("entrada"), final: true,
+    });
 
     giros.sort((a, b) => a.s - b.s);
     return { piezas, paradas, puertas, giros, pantallas, secciones, largo: paradaFin };

@@ -6,50 +6,48 @@
     const d = DATOS;
     const t = d.textos;
     const seccion = (id, ...hijos) => crear("section", { id: "simple-" + id, tabindex: "-1" },
-      crear("h2", { texto: d.secciones[id] }), ...hijos);
+      crear("h2", { texto: d.secciones[id] }), crear("div", { clase: "lista lista-" + id }, ...hijos));
     const parrafo = (texto, clase) => texto ? crear("p", { clase, texto }) : null;
-    const unir = (...partes) => partes.filter(Boolean).join(" · ");
+    const unir = (...partes) => partes.filter(Boolean).join(", ");
 
-    const proyectos = (d.proyectos || []).map((p) => crear("article", {},
-      p.imagen && crear("img", { src: p.imagen, alt: p.imagenAlt || "", loading: "lazy" }),
-      crear("h3", { texto: p.titulo }),
-      parrafo(unir(p.anio, p.rol), "simple-dato"),
-      parrafo(p.sinopsis),
-      p.herramientas && p.herramientas.length ? parrafo(`${t.herramientas}: ${p.herramientas.join(", ")}`, "simple-dato") : null,
-      p.link && crear("p", {}, conNombre(Cine.crearLink(p.link, t.verProyecto), p.titulo))));
+    const proyectos = (d.proyectos || []).map((p, i) => {
+      const boton = crear("button", { type: "button", clase: "lista-abrir", "aria-haspopup": "dialog", texto: p.titulo });
+      boton.addEventListener("click", () => Cine.abrirProyecto(p, i));
+      const afiche = crear("div", { clase: "lista-imagen", "aria-hidden": "true" });
+      if (p.imagen) afiche.append(crear("img", { src: p.imagen, alt: "", loading: "lazy" }));
+      else afiche.innerHTML = Cine.dibujos[(p.dibujo ?? i) % Cine.dibujos.length];
+      return crear("article", {}, afiche,
+        crear("div", {},
+          crear("h3", {}, boton),
+          parrafo(p.resumen),
+          parrafo((p.herramientas || []).join(", "), "simple-dato")),
+        parrafo(p.anio, "simple-dato lista-anio"));
+    });
 
     const experiencia = (d.experiencia || []).map((x) => crear("article", {},
-      crear("h3", { texto: x.puesto }),
-      parrafo(unir(x.lugar, x.periodo), "simple-dato"),
-      parrafo(x.descripcion)));
+      parrafo(x.periodo, "simple-dato"),
+      crear("div", {}, crear("h3", { texto: x.puesto }), parrafo(x.lugar, "simple-dato"), parrafo(x.descripcion))));
 
     const extras = (d.extras || []).map((x) => crear("article", {},
       crear("h3", { texto: x.titulo }),
-      parrafo(x.detalle),
-      x.link && crear("p", {}, conNombre(Cine.crearLink(x.link, t.verMas), x.titulo))));
-
-    // Las imágenes que no existen no dejan un hueco roto.
-    for (const articulo of proyectos) {
-      const img = articulo.querySelector("img");
-      if (img) img.addEventListener("error", () => img.remove());
-    }
+      crear("div", {}, parrafo(x.detalle), x.link && crear("p", {}, conNombre(Cine.crearLink(x.link, t.verMas), x.titulo)))));
 
     document.getElementById("vista-simple").append(
       crear("div", { clase: "programa" },
         crear("header", { id: "simple-entrada", tabindex: "-1" },
           crear("h1", { texto: d.persona.nombre }),
-          parrafo(d.persona.rol, "simple-rol"),
-          parrafo(d.persona.bienvenida),
-          Cine.crearBotonCV()),
+          parrafo(unir(d.persona.rol) + ". " + (d.persona.bienvenida || ""), "simple-rol"),
+          crear("p", { clase: "simple-botones" },
+            crear("a", { clase: "boton", href: "#proyectos", "data-ir": "proyectos", texto: t.verProyectos }),
+            Cine.crearBotonCV())),
         seccion("proyectos", ...proyectos),
         seccion("experiencia", ...experiencia),
-        seccion("sobreMi", crear("h3", { texto: d.sobreMi.titulo }), ...(d.sobreMi.parrafos || []).map((p) => parrafo(p))),
+        seccion("sobreMi", crear("div", { clase: "simple-parrafos" }, crear("h3", { texto: d.sobreMi.titulo }), ...(d.sobreMi.parrafos || []).map((p) => parrafo(p)))),
         seccion("extras", ...extras),
-        crear("section", { id: "simple-contacto" },
-          crear("h2", { texto: t.boleteriaTitulo }), Cine.listaContactos())));
+        crear("section", { id: "simple-contacto" }, crear("h2", { texto: t.boleteriaTitulo }), Cine.listaContactos())));
   };
 
-  // "Ver el proyecto" repetido diez veces no dice nada a un lector de pantalla.
+  // "Ver más" repetido varias veces no dice nada a un lector de pantalla.
   function conNombre(link, nombre) {
     link.append(crear("span", { clase: "solo-lector", texto: `: ${nombre}` }));
     return link;

@@ -61,6 +61,9 @@ window.Cine = window.Cine || {};
     return lista;
   };
 
+  // Las palabras muy largas no entran en un cartel: avisa para achicar la letra.
+  Cine.palabraLarga = (texto, tope) => (texto || "").split(/\s+/).some((palabra) => palabra.length > tope);
+
   Cine.limitar = (n, min, max) => Math.min(max, Math.max(min, n));
 
   Cine.quiereMenosMovimiento = () =>

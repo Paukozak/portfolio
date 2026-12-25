@@ -5,17 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Paula Kozak · Portfolio</title>
   <!-- Estos textos se ven en Google y al compartir el link. -->
-  <meta name="description" content="Portfolio de Paula Kozak: un cine clásico para recorrer proyectos, experiencia y contacto.">
+  <meta name="description" content="Portfolio de Paula Kozak, estudiante de Ingeniería en Sistemas. Un cine de noche para recorrer sus proyectos y su experiencia.">
   <meta name="author" content="Paula Kozak">
-  <meta name="theme-color" content="#120709">
+  <meta name="theme-color" content="#1e0810">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Paula Kozak · Portfolio">
-  <meta property="og:description" content="Un cine clásico para recorrer proyectos, experiencia y contacto.">
+  <meta property="og:description" content="Estudiante de Ingeniería en Sistemas. Entrá al cine y recorré sus proyectos.">
   <meta property="og:url" content="https://paulakozak.vercel.app/">
   <meta property="og:image" content="https://paulakozak.vercel.app/img/compartir.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Marquesina de cine con el nombre Paula Kozak">
+  <meta property="og:image:alt" content="Telón de cine rojo con el nombre Paula Kozak proyectado">
   <meta property="og:locale" content="es_AR">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="canonical" href="https://paulakozak.vercel.app/">
@@ -23,7 +23,7 @@
   <!-- Las letras se cargan aparte para no demorar la entrada. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&family=Limelight&display=swap" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Righteous&display=swap" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="css/estilos.css">
 </head>
 <body>
@@ -40,10 +40,21 @@
   <main id="cine">
     <div id="escena"><div id="mundo"></div></div>
     <div id="recorrido" aria-hidden="true"></div>
-    <p id="pista"></p>
-    <p id="donde" aria-live="polite"></p>
+    <canvas id="ambiente" aria-hidden="true"></canvas>
+    <p id="aviso" class="solo-lector" aria-live="polite"></p>
+    <canvas id="telon" aria-hidden="true"></canvas>
+    <div id="grano" aria-hidden="true"></div>
+    <div id="presentacion"><h1></h1><p></p></div>
+    <button id="guia" type="button"></button>
+    <div id="tira" aria-hidden="true"></div>
+    <div id="control">
     <button id="flecha-izq" class="flecha" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>
+    <button id="donde" type="button">
+      <span class="donde-textos"><span class="donde-titulo"></span><span class="donde-detalle"></span></span>
+      <span class="donde-accion"></span>
+    </button>
     <button id="flecha-der" class="flecha" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg></button>
+    </div>
     <div id="boleteria">
       <button id="boton-boleteria" type="button" aria-expanded="false" aria-controls="panel-boleteria"><span></span></button>
       <div id="panel-boleteria" hidden></div>
@@ -51,8 +62,6 @@
   </main>
 
   <main id="vista-simple"></main>
-
-  <div id="telon" aria-hidden="true"><div class="telon-izq"></div><div class="telon-der"></div></div>
 
   <dialog id="ficha" class="ficha" aria-labelledby="ficha-titulo">
     <button class="ficha-cerrar" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
@@ -63,8 +72,11 @@
   <script src="js/vendor/ScrollTrigger.min.js"></script>
   <script src="js/datos.js"></script>
   <script src="js/util.js"></script>
+  <script src="js/dibujos.js"></script>
   <script src="js/fichas.js"></script>
   <script src="js/salas.js"></script>
+  <script src="js/ambiente.js"></script>
+  <script src="js/telon.js"></script>
   <script src="js/pasillo.js"></script>
   <script src="js/vista-simple.js"></script>
   <script src="js/inicio.js"></script>

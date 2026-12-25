@@ -29,6 +29,10 @@
   let sucio = true;
   let ensayando = false;
   const teclas = new Set();
+  let sentidoUsuario = 0; // hacia dónde venía caminando la persona
+  let ultimoGesto = 0;
+  let dedo = false;
+  let enFoco = null;
   const mirada = { x: 0, y: 0, dx: 0, dy: 0 };
 
   function medir() {
@@ -39,10 +43,10 @@
     escena.style.perspective = perspectiva + "px";
     lejos = ancho < 800 ? LEJOS_CELULAR : LEJOS_COMPU;
     // En pantallas angostas la cabeza gira más, para que el afiche entre entero.
-    const lateral = Cine.medidas.MITAD - 95;
+    const lateral = Cine.medidas.COSTADO;
     const distancia = Math.hypot(lateral, Cine.medidas.VISION);
-    const mitadAfiche = (190 * perspectiva) / distancia;
-    const corrido = limitar(Math.min(ancho / 2 - mitadAfiche - 60, ancho * 0.2), 0, 600);
+    const mitadAfiche = (200 * perspectiva) / distancia;
+    const corrido = limitar(Math.min(ancho / 2 - mitadAfiche - 30, ancho * 0.15), 0, 600);
     giroMaximo = ((Math.atan(lateral / Cine.medidas.VISION) - Math.atan(corrido / perspectiva)) * 180) / Math.PI;
     recorrido.style.height = `calc(${plano.largo}px + 100lvh)`;
     sucio = true;
@@ -74,7 +78,7 @@
     for (const pieza of plano.piezas) {
       const distancia = pieza.desde - s;
       const visible = pieza.hasta > s + 5 && distancia < lejos &&
-        (pieza.zona <= 1 || s > puertas[pieza.zona - 1].s - ANTES_DE_PUERTA);
+        (!pieza.zona || s > puertas[pieza.zona - 1].s - ANTES_DE_PUERTA);
       if (visible !== pieza.visible) {
         pieza.visible = visible;
         pieza.el.classList.toggle(pieza.enfocable ? "lejos" : "oculta", !visible);
@@ -118,19 +122,47 @@
     }
     let cerca = plano.paradas[0];
     for (const p of plano.paradas) if (Math.abs(p.s - s) < Math.abs(cerca.s - s)) cerca = p;
+    if (!telon && velCamara < 900) enfocar(Math.abs(cerca.s - s) < 300 ? cerca : null);
+    if (Cine.alPasar) Cine.alPasar(plano.paradas.indexOf(cerca));
     if (!caminata && !telon && velCamara < 40 && Cine.alFrenar) Cine.alFrenar(cerca);
+    if (cerca.final && Math.abs(cerca.s - s) < 60) Cine.festejar();
+    else if (plano.largo - s > 900) Cine.finFestejo();
+  }
+
+  // Lo que se tiene enfrente se ilumina y cobra vida; lo demás queda quieto.
+  function enfocar(parada) {
+    const el = (parada && parada.el) || null;
+    if (el === enFoco) return;
+    if (enFoco) enFoco.classList.remove("en-foco");
+    if (el) el.classList.add("en-foco");
+    enFoco = el;
+  }
+
+  // Al soltar la rueda, el dedo o la tecla, sigue solo hasta el próximo cuadro.
+  function acomodar() {
+    if (!sentidoUsuario || caminata || telon || dedo || velTecla || teclas.size) return;
+    if (performance.now() - ultimoGesto < 170 || Math.abs(objetivo - s) > 6) return;
+    const hacia = sentidoUsuario;
+    sentidoUsuario = 0;
+    if (!plano.paradas.some((p) => Math.abs(p.s - s) < 12)) Cine.pasarCuadro(hacia);
   }
 
   function cuadro(tiempo, delta) {
-    if (!activo || congelado || ensayando) return;
+    if (!activo) return;
     const dt = Math.min(delta, 50) / 1000;
+    Cine.telon.cuadro(dt, ensayando ? 0 : s);
+    if (congelado || ensayando) return;
+    const sala = plano.secciones.find((x) => x.id === "sobreMi").parada;
+    Cine.dibujarAmbiente(dt, tiempo, limitar(1 - (Math.abs(s - sala) - 300) / 500, 0, 1));
 
     const sentido = (teclas.has("adelante") ? 1 : 0) - (teclas.has("atras") ? 1 : 0);
     if (sentido || Math.abs(velTecla) > 15) {
       if (sentido && Math.abs(velTecla) < 200) velTecla = sentido * 200;
       velTecla += (sentido * VELOCIDAD - velTecla) * (1 - Math.exp(-dt * (sentido ? 6 : 10)));
       llevarScroll(s + velTecla * dt);
+      if (sentido) { sentidoUsuario = sentido; ultimoGesto = performance.now(); }
     } else velTecla = 0;
+    acomodar();
 
     if (suave) {
       const falta = objetivo - s;
@@ -170,13 +202,16 @@
   function alMoverScroll(pos) {
     if (!activo || congelado || caminata || telon || velTecla || performance.now() < sordoHasta) return;
     if (Math.abs(pos - objetivo) < 1.5) return;
+    sentidoUsuario = Math.sign(pos - objetivo);
+    ultimoGesto = performance.now();
     objetivo = limitar(pos, 0, plano.largo);
     suave = true;
   }
 
-  // Camina solo hasta un punto. Nunca tarda más de un segundo.
+  // Camina solo hasta un punto. Tarda un segundo como mucho, salvo al entrar.
   function caminarHasta(pos) {
     frenar();
+    sentidoUsuario = 0;
     pos = limitar(pos, 0, plano.largo);
     if (Cine.quiereMenosMovimiento()) return saltarA(pos);
     const viaje = { s };
@@ -184,7 +219,8 @@
     velTecla = 0;
     caminata = gsap.to(viaje, {
       s: pos,
-      duration: Math.abs(pos - s) > 750 ? 1 : 0.85,
+      // La primera vez se toma su tiempo: hay que ver abrirse el telón.
+      duration: s < 100 && pos > 100 ? 2.6 : Math.abs(pos - s) > 750 ? 1 : 0.85,
       ease: "power2.inOut",
       onUpdate: () => llevarScroll(viaje.s),
       onComplete: () => { caminata = null; destino = null; sucio = true; },
@@ -193,6 +229,7 @@
 
   function saltarA(pos) {
     frenar();
+    sentidoUsuario = 0;
     velTecla = velCamara = 0;
     llevarScroll(pos);
     s = anterior = objetivo;
@@ -204,39 +241,41 @@
     if (Cine.quiereMenosMovimiento()) return saltarA(pos);
     frenar();
     if (telon) telon.kill();
-    const mitades = [".telon-izq", ".telon-der"];
     destino = pos;
+    const { estado } = Cine.telon;
     telon = gsap.timeline({ onComplete: () => { telon = null; sucio = true; } })
-      .set("#telon", { autoAlpha: 1 })
-      .to(mitades, { xPercent: 0, duration: 0.38, ease: "power2.in" })
-      .add(() => saltarA(pos))
-      .to(mitades, { xPercent: (i) => (i ? 102 : -102), duration: 0.45, ease: "power2.inOut" }, "+=0.07")
-      .set("#telon", { autoAlpha: 0 });
+      .to(estado, { cierre: 1, duration: 0.3, ease: "power1.in" })
+      .add(() => { Cine.telon.clavar(s); saltarA(pos); }, "+=0.22")
+      .to(estado, { cierre: 0, duration: 0.35, ease: "power1.inOut" }, "+=0.08");
   }
 
-  // Con el telón cerrado dibuja el primer pasillo, así la puerta después abre sin tirones.
+  // Con el telón cerrado dibuja el primer pasillo, así después abre sin tirones.
   Cine.estrenar = function () {
     if (Cine.quiereMenosMovimiento() || s > 100) return Cine.abrirTelon();
     const lugar = s;
     ensayando = true;
     s = 620;
     dibujar();
-    gsap.delayedCall(0.4, () => {
+    gsap.delayedCall(0.25, () => {
       s = lugar;
       ensayando = false;
       sucio = true;
-      if (activo) Cine.abrirTelon();
     });
+    Cine.telon.clavar(0);
+    Cine.telon.encender();
   };
 
+  // Arranca con el telón cerrado y lo abre. En la entrada queda cerrado, con el título.
   Cine.abrirTelon = function () {
-    if (Cine.quiereMenosMovimiento()) return gsap.set("#telon", { autoAlpha: 0 });
+    Cine.telon.encender();
+    const { estado } = Cine.telon;
     if (telon) telon.kill();
+    telon = null;
+    estado.cierre = Cine.quiereMenosMovimiento() ? 0 : 1;
+    Cine.telon.clavar(s);
+    if (!estado.cierre) return;
     telon = gsap.timeline({ onComplete: () => { telon = null; sucio = true; } })
-      .set(".telon-izq", { xPercent: 0 }).set(".telon-der", { xPercent: 0 })
-      .set("#telon", { autoAlpha: 1 })
-      .to([".telon-izq", ".telon-der"], { xPercent: (i) => (i ? 102 : -102), duration: 0.95, ease: "power2.inOut" }, 0.1)
-      .set("#telon", { autoAlpha: 0 });
+      .to(estado, { cierre: 0, duration: 0.6, ease: "power1.inOut" }, 0.15);
   };
 
   Cine.irASeccion = function (id, deUna) {
@@ -245,6 +284,15 @@
     else if (Math.abs(pos - s) < 2300) caminarHasta(pos);
     else saltarConTelon(pos);
   };
+
+  Cine.irAParada = (indice) => {
+    const pos = plano.paradas[indice].s;
+    if (Math.abs(pos - s) < 2300) caminarHasta(pos);
+    else saltarConTelon(pos);
+  };
+
+  // Al cerrar una ficha a la que se llegó con "siguiente", la cámara ya está ahí.
+  Cine.pararFrenteA = (el) => { if (plano && activo) saltarA(+el.dataset.parada); };
 
   Cine.pasarCuadro = function (sentido) {
     if (!activo || congelado) return;
@@ -255,6 +303,8 @@
       : paradas.findLast((p) => p.s < desde - 8);
     if (cual) caminarHasta(cual.s);
   };
+
+  Cine.sujetarScroll = () => { if (plano && activo && !congelado) llevarScroll(s); };
 
   Cine.congelar = function (si) {
     if (!plano || !activo) return;
@@ -292,6 +342,8 @@
     const tecla = e.key.toLowerCase();
     if (ADELANTE.includes(tecla) || ATRAS.includes(tecla)) {
       e.preventDefault();
+      // En la entrada no hay nada atrás: cualquier flecha hace entrar.
+      if (tecla === "arrowdown" && s < 8 && !caminata) return e.repeat ? null : Cine.pasarCuadro(1);
       if (!e.repeat) frenar();
       teclas.add(ADELANTE.includes(tecla) ? "adelante" : "atras");
     } else if (tecla === "arrowleft" || tecla === "arrowright") {
@@ -321,6 +373,9 @@
     mundo = document.getElementById("mundo");
     recorrido = document.getElementById("recorrido");
     plano = Cine.construir(mundo);
+    Cine.paradas = plano.paradas;
+    Cine.prepararAmbiente();
+    Cine.telon.preparar();
     medir();
 
     gsap.registerPlugin(ScrollTrigger);
@@ -331,6 +386,10 @@
     window.addEventListener("resize", medir);
     window.addEventListener("wheel", interrumpir, { passive: true });
     window.addEventListener("touchstart", interrumpir, { passive: true });
+    window.addEventListener("touchstart", () => { dedo = true; }, { passive: true });
+    for (const fin of ["touchend", "touchcancel"]) {
+      window.addEventListener(fin, (e) => { dedo = e.touches.length > 0; ultimoGesto = performance.now(); }, { passive: true });
+    }
     window.addEventListener("keydown", alBajarTecla);
     window.addEventListener("keyup", alSoltarTecla);
     window.addEventListener("blur", () => teclas.clear());
